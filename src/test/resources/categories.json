@@ -1,0 +1,4 @@
+[
+  {"name":"Проверка поведения сайта", "matchedStatuses":["failed"]},
+  {"name":"Ошибка окружения или выполнения", "matchedStatuses":["broken"]}
+]

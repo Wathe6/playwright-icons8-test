@@ -1,0 +1,7 @@
+.git
+.gradle
+.gradle-user-home
+.work
+.idea
+build
+reports

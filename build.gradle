@@ -1,0 +1,118 @@
+plugins {
+    id 'java'
+}
+
+group = 'dev.portfolio.icons8'
+version = '1.0.0'
+
+repositories { mavenCentral() }
+
+ext {
+    playwrightVersion = '1.58.0'
+    allureVersion = '2.29.1'
+}
+
+configurations { allureCli }
+
+dependencies {
+    testImplementation "com.microsoft.playwright:playwright:${playwrightVersion}"
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation "io.qameta.allure:allure-junit5:${allureVersion}"
+    testImplementation 'com.fasterxml.jackson.core:jackson-databind:2.18.3'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
+    allureCli 'io.qameta.allure:allure-commandline:2.29.0@zip'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+def configureTests = { Test task ->
+    task.useJUnitPlatform()
+    task.maxParallelForks = 1
+    task.environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1'
+    task.systemProperty 'file.encoding', 'UTF-8'
+    task.systemProperty 'allure.results.directory', layout.buildDirectory.dir('allure-results').get().asFile.absolutePath
+    ['baseUrl', 'apiBaseUrl', 'searchBaseUrl', 'popularBaseUrl', 'headless', 'timeout', 'navigationTimeout', 'browserChannel'].each { key ->
+        def value = providers.gradleProperty(key).orElse(providers.systemProperty(key)).orNull
+        if (value != null) task.systemProperty key, value
+    }
+    task.testLogging { events 'passed', 'skipped', 'failed'; exceptionFormat = 'full' }
+    task.outputs.upToDateWhen { false }
+    task.finalizedBy 'allureReport'
+}
+
+tasks.named('test', Test) { configureTests(delegate) }
+
+tasks.register('webTest', Test) {
+    description = 'Run the 10 Chromium user scenarios.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    configureTests(delegate)
+    useJUnitPlatform { includeTags 'web' }
+}
+
+tasks.register('apiTest', Test) {
+    description = 'Run the 10 anonymous JSON REST scenarios.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    configureTests(delegate)
+    useJUnitPlatform { includeTags 'api' }
+}
+
+tasks.register('playwrightInstall', JavaExec) {
+    description = 'Install the Chromium version matching Playwright.'
+    group = 'setup'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args 'install', 'chromium'
+}
+
+tasks.register('unpackAllure', Sync) {
+    from { zipTree(configurations.allureCli.singleFile) }
+    into layout.buildDirectory.dir('tools')
+}
+
+def allureHome = layout.buildDirectory.dir('tools/allure-2.29.0')
+
+tasks.register('allureReport', JavaExec) {
+    description = 'Generate an HTML Allure report, also after failed tests.'
+    group = 'reporting'
+    dependsOn 'unpackAllure'
+    classpath = fileTree(allureHome.map { it.dir('lib') }) { include '*.jar' }
+    classpath += files(allureHome.map { it.dir('lib/config') })
+    environment 'APP_HOME', allureHome.get().asFile.absolutePath
+    environment 'ALLURE_NO_ANALYTICS', '1'
+    mainClass = 'io.qameta.allure.CommandLine'
+    args 'generate', layout.buildDirectory.dir('allure-results').get().asFile.absolutePath,
+            '--clean', '-o', layout.buildDirectory.dir('reports/allure').get().asFile.absolutePath
+}
+
+tasks.register('allureServe', JavaExec) {
+    description = 'Open the generated Allure report on localhost.'
+    group = 'reporting'
+    dependsOn 'unpackAllure'
+    classpath = fileTree(allureHome.map { it.dir('lib') }) { include '*.jar' }
+    classpath += files(allureHome.map { it.dir('lib/config') })
+    environment 'APP_HOME', allureHome.get().asFile.absolutePath
+    environment 'ALLURE_NO_ANALYTICS', '1'
+    mainClass = 'io.qameta.allure.CommandLine'
+    args 'open', providers.gradleProperty('reportDir').getOrElse(layout.buildDirectory.dir('reports/allure').get().asFile.absolutePath), '--host', '127.0.0.1'
+}
+
+tasks.register('traceViewer', JavaExec) {
+    description = 'Open a Playwright trace: -Ptrace=build/artifacts/WEB-01/trace.zip'
+    group = 'reporting'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args 'show-trace', providers.gradleProperty('trace').getOrElse('build/artifacts/WEB-01/trace.zip')
+}

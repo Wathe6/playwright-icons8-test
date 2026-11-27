@@ -1,0 +1,12 @@
+services:
+  tests:
+    build: .
+    init: true
+    shm_size: 1gb
+    environment:
+      BASE_URL: ${BASE_URL:-https://icons8.ru}
+      API_BASE_URL: ${API_BASE_URL:-https://api-icons.icons8.com}
+      SEARCH_BASE_URL: ${SEARCH_BASE_URL:-https://search.icons8.com}
+      POPULAR_BASE_URL: ${POPULAR_BASE_URL:-https://search-app.icons8.com}
+    volumes:
+      - ./reports/docker:/reports

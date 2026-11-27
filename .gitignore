@@ -1,0 +1,10 @@
+.gradle/
+.gradle-user-home/
+.work/
+build/
+reports/
+.idea/
+*.iml
+.env
+allure-results/
+allure-report/
